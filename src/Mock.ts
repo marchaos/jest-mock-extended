@@ -123,11 +123,29 @@ export function mockDeep(arg1: any, arg2?: any) {
     return mock(mockImplementation, { deep: true, fallbackMockImplementation: opts.fallbackMockImplementation });
 }
 
+const mapSize = Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get;
+const setSize = Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get;
+
+const isPlainCollection = (value: object) => {
+    try {
+        const proto = Object.getPrototypeOf(value);
+        const size = proto === Map.prototype ? mapSize : proto === Set.prototype ? setSize : undefined;
+        // The native getter rejects proxy receivers. Keep mocking subclasses and extra fields.
+        return size !== undefined && typeof size.call(value) === 'number' && Object.keys(value).length === 0;
+    } catch {
+        return false;
+    }
+};
+
 const overrideMockImp = (obj: DeepPartial<any>, opts?: MockOpts) => {
     const proxy = new Proxy<MockProxy<any>>(obj, handler(opts));
     for (let name of Object.keys(obj)) {
         if (typeof obj[name] === 'object' && obj[name] !== null) {
-            proxy[name] = overrideMockImp(obj[name], opts);
+            // Native collection methods require the original receiver.
+            const value = obj[name];
+            if (!isPlainCollection(value)) {
+                proxy[name] = overrideMockImp(value, opts);
+            }
         } else {
             proxy[name] = obj[name];
         }
