@@ -654,6 +654,45 @@ describe('jest-mock-extended', () => {
         });
     });
 
+    describe('provided collections', () => {
+        test('supports Map operations on a supplied property', () => {
+            const entries = new Map([['first', 1]]);
+            const obj = mock<{ entries: Map<string, number> }>({ entries });
+
+            expect(obj.entries.get('first')).toBe(1);
+            expect(obj.entries.set('second', 2)).toBe(obj.entries);
+            expect(entries.size).toBe(2);
+        });
+
+        test('still mocks additional methods of a collection subclass', () => {
+            class Bucket extends Map<string, number> {
+                declare save: () => void;
+            }
+            const obj = mockDeep<{ item: Bucket }>({ item: new Bucket() });
+
+            obj.item.save();
+            expect(obj.item.save).toHaveBeenCalled();
+        });
+
+        test('still mocks nested properties added to a collection', () => {
+            const entries = Object.assign(new Map<string, number>(), { meta: {} as { save?: () => void } });
+            const obj = mockDeep<{ entries: typeof entries }>({ entries });
+
+            expect(jest.isMockFunction(obj.entries.meta.save)).toBe(true);
+        });
+
+        test('keeps nested Set values usable in a deep mock', () => {
+            const tags = new Set(['one']);
+            const obj = mockDeep<{ item: { tags: Set<string>; save(): void } }>({ item: { tags } });
+
+            expect(obj.item.tags.size).toBe(1);
+            obj.item.tags.add('two');
+            expect([...obj.item.tags]).toEqual(['one', 'two']);
+            obj.item.save();
+            expect(obj.item.save).toHaveBeenCalled();
+        });
+    });
+
     describe('mock Date', () => {
         test('should call built-in date functions', () => {
             type objWithDate = { date: Date };
